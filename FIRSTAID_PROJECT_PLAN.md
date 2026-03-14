@@ -1,4 +1,4 @@
-# FirstAid Bridge App — Hackathon Project Plan (Backboard Edition)
+# FirstAid Bridge App — Hackathon Project Plan (Backboard + Gradium Edition)
 > GenAI Genesis 2026 · Team of 4 · Target Tracks: **Sun Life Health Hack** + **Best GenAI Hardware Hack**
 
 ---
@@ -34,11 +34,13 @@ Backboard is a unified AI infrastructure service that provides persistent memory
 | FastAPI backend | SMS via Twilio, email via SendGrid, FCM push notifications — none of these are AI tasks |
 | Arduino + ESP32 BLE | Hardware layer — unchanged |
 | Android gyroscope + Kivy | Sensor layer — unchanged |
-| Whisper (ASR) | Audio → transcript conversion before handing text to Backboard |
+| Gradium (STT + TTS) | Real-time streaming speech-to-text for audio journaling AND text-to-speech for Emergency Agent voice guidance. Replaces both Whisper (ASR) and pyttsx3 (TTS) in one API. |
 
 ### Pricing for the hackathon
 
 Sign up for the **Education plan at $5/month**. For a 24-hour hackathon with low request volume, this covers everything. RAG reads cost $0.0038 each and Memory operations $0.0038–$0.01 each — at hackathon scale this will cost less than $1 total in usage on top of the plan minimum. LLM tokens are billed as passthrough at whatever the underlying model charges.
+
+**Gradium pricing:** Sign up at gradium.ai and use their developer/free tier. Audio STT costs 3 credits per second of audio. At hackathon volumes (a few minutes of journaling total) this is negligible. You also get TTS included — no separate TTS service needed.
 
 ---
 
@@ -51,7 +53,8 @@ Sign up for the **Education plan at $5/month**. For a 24-hour hackathon with low
 | App framework | **Kivy** + **Buildozer** (Python → Android APK) |
 | AI memory + RAG + LLM routing | **Backboard.io API** (single unified service) |
 | LLM model | **GPT-4o-mini** via Backboard BYOK (bring your own OpenAI key) |
-| Speech-to-text | **Whisper** (`openai-whisper`) — local or on FastAPI server |
+| Speech-to-text (STT) | **Gradium API** — real-time streaming WebSocket, words appear as user speaks |
+| Text-to-speech (TTS) | **Gradium API** — same service, expressive low-latency voice for Emergency Agent |
 | Structured local storage | **SQLite** (emergency contacts, GPS prefs, app config only) |
 | Push notifications | **Firebase Cloud Messaging (FCM)** via FastAPI backend |
 | Background scheduler | **APScheduler** (triggers agents on schedule — Backboard maintains the memory state) |
@@ -74,7 +77,7 @@ Sign up for the **Education plan at $5/month**. For a 24-hour hackathon with low
 | Hosting | **Railway** or **Render** (free tier) |
 | Email | **SendGrid** (free tier) |
 | SMS | **Twilio** (free trial) |
-| ASR (optional offload) | Whisper running on FastAPI if too slow on-device |
+| STT + TTS | **Gradium API** (cloud WebSocket — no server-side offload needed) |
 
 ---
 
@@ -105,7 +108,7 @@ When the Emergency Agent fires, it queries the same thread and instantly has acc
 INPUT LAYER
   ├── Medical profile (text → Backboard thread message)
   ├── Text journal (text → Backboard thread message, auto-embedded)
-  ├── Audio journal (Whisper → transcript → Backboard thread message)
+  ├── Audio journal (Gradium STT stream → live transcript → Backboard thread message)
   ├── Gyroscope (Android sensor → fall detection → trigger_emergency())
   └── Hardware button (ESP32 BLE → Android → trigger_emergency())
          ↓
@@ -125,7 +128,7 @@ AGENT LAYER  [pure prompt logic — no infrastructure wiring needed]
 OUTPUT LAYER
   ├── Profile auto-update (written back to Backboard thread)
   ├── Push notification (FCM via FastAPI)
-  ├── Text + TTS audio guidance (on Emergency screen)
+  ├── Text + Gradium TTS audio guidance (on Emergency screen — expressive real voice)
   └── EMS brief delivery (SendGrid email + Twilio SMS via FastAPI)
 
 SQLITE (thin, non-AI layer)
@@ -139,8 +142,8 @@ SQLITE (thin, non-AI layer)
 
 | Member | Role | Primary Responsibilities |
 |---|---|---|
-| **Dev A** | App Core + UI | Kivy app shell, all screens, Backboard thread creation on first launch, journal entry submission to Backboard, lock screen bypass, navigation |
-| **Dev B** | Agent Logic | All four agent prompts, Backboard API integration, Whisper transcription, APScheduler jobs, agent response parsing |
+| **Dev A** | App Core + UI | Kivy app shell, all screens, Backboard thread creation on first launch, journal entry submission to Backboard, Gradium audio recording UI, lock screen bypass, navigation |
+| **Dev B** | Agent Logic | All four agent prompts, Backboard API integration, Gradium STT/TTS integration, APScheduler jobs, agent response parsing |
 | **Dev C** | Hardware + Sensors | ESP32 BLE firmware, Android BLE bridge in Kivy, gyroscope anomaly detector, `trigger_emergency()` function |
 | **Dev D** | Backend + Comms | FastAPI server, FCM push notifications, SendGrid email, Twilio SMS, EMS brief formatting, GPS location |
 
@@ -162,10 +165,11 @@ The hackathon is approximately **24 hours**. Check-ins at hours 6, 12, 18, and 2
 - [ ] Create shared GitHub repo, agree on branch strategy (`main` + per-member feature branches)
 - [ ] **Dev B: Sign up for Backboard Education plan ($5/month) — do this first, before anything else**
 - [ ] Get Backboard API key from dashboard. Add to shared `.env` as `BACKBOARD_API_KEY`
+- [ ] **Get Gradium API key from gradium.ai dashboard. Add to shared `.env` as `GRADIUM_API_KEY`**
 - [ ] Get OpenAI API key (for GPT-4o-mini BYOK through Backboard). Add to `.env` as `OPENAI_API_KEY`
 - [ ] Add remaining credentials to `.env` template: `TWILIO_SID`, `TWILIO_AUTH`, `SENDGRAM_KEY`, `FCM_SERVER_KEY`
-- [ ] All members: `pip install kivy buildozer openai-whisper apscheduler fastapi requests`
-- [ ] **Note: No `pip install chromadb` or `pip install sentence-transformers` — Backboard replaces both**
+- [ ] All members: `pip install kivy buildozer apscheduler fastapi requests websockets`
+- [ ] **Note: No `pip install chromadb`, `pip install sentence-transformers`, or `pip install openai-whisper` — Backboard replaces the first two, Gradium replaces Whisper via WebSocket API**
 - [ ] Dev B: Create the user's Backboard thread via API. Save `thread_id` to SQLite `app_config` table on first launch. This thread is the user's permanent memory store.
 - [ ] Dev A: Push skeleton Kivy app (3 screens: Profile, Journal, Emergency) by end of hour 1
 - [ ] Agree on shared data schema: what profile fields exist, what a journal entry message looks like when written to Backboard
@@ -183,7 +187,7 @@ The hackathon is approximately **24 hours**. Check-ins at hours 6, 12, 18, and 2
 **Tasks:**
 - [ ] **Profile screen:** Form with fields (name, DOB, blood type, allergies, medications, conditions, emergency contacts). On submit, each field is written to the Backboard thread as a structured message: `"[PROFILE] Blood type: O+. Allergies: penicillin, shellfish. Medications: metformin 500mg."` Emergency contacts go to SQLite (not Backboard — they're phone numbers, not health memory).
 - [ ] **Text journal screen:** Text input + timestamp + save button. On save, calls `backboard.write_journal(text, timestamp)` from Dev B's module. Shows last 5 entries as a simple feed (query Backboard for recent messages).
-- [ ] **Audio journal screen:** Record button → saves audio file locally. Passes filepath to Dev B's `transcribe_and_write(filepath)` function. Shows "transcribing..." placeholder.
+- [ ] **Audio journal screen:** Record button → opens Gradium STT WebSocket stream. As Gradium returns partial transcripts, display them live on screen as captions (user sees words appearing as they speak — far more impressive than Whisper's batch approach). When VAD detects end of speech, transcript is complete and auto-submitted to Backboard. No "stop" button needed — Gradium's semantic VAD handles turn detection automatically.
 - [ ] **Emergency screen:** Large software "EMERGENCY" button as fallback for hardware. Calls `trigger_emergency()`. Shows first-aid guidance text streamed from Backboard. Lock screen bypass using `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON` via Kivy Android bridge.
 - [ ] Navigation between all screens.
 
@@ -231,7 +235,66 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 **Tasks:**
 - [ ] `create_user_thread() -> str` — creates a Backboard thread on first app launch, saves `thread_id` to SQLite `app_config`. This is called once, ever.
 - [ ] `write_journal_entry(thread_id, text, timestamp)` — writes `f"[JOURNAL {timestamp}] {text}"` to thread. Backboard auto-embeds it.
-- [ ] `transcribe_and_write(thread_id, audio_filepath)` — Whisper transcribes audio → calls `write_journal_entry()` with transcript.
+- [ ] `stream_audio_journal(thread_id, audio_stream)` — opens a Gradium STT WebSocket, streams live PCM audio chunks, accumulates transcript as words arrive in real time, detects end-of-turn via Gradium's semantic VAD, then calls `write_journal_entry()` with the completed transcript. The key difference from Whisper: the user sees words appearing on screen *while they speak*, not after they stop.
+
+```python
+import asyncio, websockets, json, os
+
+GRADIUM_STT_WS = "wss://us.api.gradium.ai/api/speech/asr"
+GRADIUM_TTS_WS = "wss://us.api.gradium.ai/api/speech/tts"
+
+async def stream_audio_journal(thread_id: str, audio_stream, on_partial=None) -> str:
+    """
+    Streams live PCM audio to Gradium STT via WebSocket.
+    Calls on_partial(text) with interim results so UI can show live captions.
+    On VAD end-of-turn signal, writes completed transcript to Backboard.
+    Returns the final full transcript string.
+    """
+    transcript = ""
+    async with websockets.connect(
+        GRADIUM_STT_WS,
+        extra_headers={"Authorization": f"Bearer {os.getenv('GRADIUM_API_KEY')}"}
+    ) as ws:
+        await ws.send(json.dumps({
+            "json_config": {"language": "en", "delay_in_frames": 10}
+        }))
+        async for chunk in audio_stream:           # raw 24kHz mono PCM bytes
+            await ws.send(chunk)
+            try:
+                msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=0.01))
+                if "text" in msg and on_partial:
+                    on_partial(msg["text"])         # update live caption on screen
+                    transcript += msg["text"]
+                # VAD: end-of-turn when inactivity probability > 0.5 at 2s horizon
+                if msg.get("vad", {}).get(2, {}).get("inactivity_prob", 0) > 0.5:
+                    break
+            except asyncio.TimeoutError:
+                continue
+    if transcript.strip():
+        write_journal_entry(thread_id, transcript.strip(), timestamp=now())
+    return transcript.strip()
+
+async def speak_emergency_guidance(text: str) -> None:
+    """
+    Streams text to Gradium TTS WebSocket, plays back expressive PCM audio.
+    Used by the Emergency Agent to speak first-aid instructions aloud.
+    Replaces pyttsx3 — Gradium voice sounds human, not robotic.
+    """
+    async with websockets.connect(
+        GRADIUM_TTS_WS,
+        extra_headers={"Authorization": f"Bearer {os.getenv('GRADIUM_API_KEY')}"}
+    ) as ws:
+        await ws.send(json.dumps({
+            "json_config": {"voice_id": "YOUR_GRADIUM_VOICE_ID", "model_name": "default"}
+        }))
+        await ws.send(json.dumps({"text": text}))
+        async for message in ws:
+            audio_chunk = json.loads(message).get("audio")
+            if audio_chunk:
+                play_pcm_chunk(audio_chunk)         # pipe to Android audio output
+```
+
+**Note:** Replace `"YOUR_GRADIUM_VOICE_ID"` with a voice ID from the Gradium dashboard. Pick a calm, clear voice — not energetic. The Emergency Agent needs to sound reassuring, not excited.
 - [ ] `write_profile(thread_id, profile_dict)` — formats profile fields into a single `[PROFILE]` message and writes to thread.
 - [ ] **Journal Agent** (APScheduler, every 6 hours):
   ```python
@@ -302,7 +365,7 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 - [ ] Dev A wires `write_journal_entry()` into journal save button — entries now flow to Backboard
 - [ ] Dev A wires `write_profile()` into profile form submit
 - [ ] Dev A wires Dev C's `trigger_emergency()` to Emergency screen — hardware button now shows Emergency screen
-- [ ] Dev B's Emergency Agent is wired to Emergency screen: on trigger, query Backboard for first-aid guidance, stream to screen, play via Android TTS (`pyttsx3` or native Android TTS)
+- [ ] Dev B's Emergency Agent is wired to Emergency screen: on trigger, query Backboard for first-aid guidance, stream response text to screen AND pipe simultaneously to `speak_emergency_guidance()` — Gradium TTS speaks the instructions aloud with a real expressive voice
 - [ ] Dev B's EMS Summary Agent is wired to trigger: queries Backboard thread for relevant history, formats brief dict, passes to Dev D's `/ems-brief` endpoint
 - [ ] Dev D's `/notify` is called when Journal Agent returns an ALERT — push notification lands on phone
 - [ ] Dev D's `/alert-contacts` is called on emergency trigger — contacts from SQLite get SMS with location from Dev C's GPS function
@@ -357,6 +420,7 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 - [ ] Tune Journal Agent: run it against 2 weeks of fake data, adjust prompt until false positives are rare and true patterns surface reliably
 - [ ] Add `[AGENT FINDING]` tag to any result written back to thread by Profile or Journal agents — makes it easy to distinguish agent output from user input in future queries
 - [ ] Test EMS brief with pre-populated 2-week fake journal history (chest tightness, shortness of breath, dizziness entries). Output should be a clean, clinical document.
+- [ ] **Gradium TTS voice selection:** test `speak_emergency_guidance()` with 2–3 different Gradium voice IDs from the dashboard. Pick the calmest, clearest one on the demo device's speaker. Lock in the voice ID in `.env` as `GRADIUM_VOICE_ID` before demo prep — do not leave this to the last hour.
 
 #### Dev C — Hardware Hardening + Reliability
 - [ ] Test fall detection with real device drops (use a cushion). Tune thresholds until reliable.
@@ -396,6 +460,8 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
   Answer: Three agents run autonomously without user prompting — the Profile Agent updates the medical record nightly, the Journal Agent scans for health patterns every 6 hours, and the Emergency Agent fires on detection. They all share memory through Backboard, so the Emergency Agent already knows what the Journal Agent found last week.
 - *"Why Backboard over building your own vector database?"*
   Answer: Backboard leads both major AI memory benchmarks — 90.1% on LoCoMo and 93.4% on LongMemEval. For a medical application where missing a relevant journal entry could mean a paramedic is unprepared, memory accuracy isn't optional. We chose the best-in-class tool.
+- *"Why Gradium over a simpler TTS like pyttsx3 or Android's built-in TTS?"*
+  Answer: In an emergency, the voice someone hears needs to be calm, clear, and human-sounding — not robotic. Gradium was built by the team behind Moshi and Hibiki at Kyutai, former DeepMind and Meta researchers. It also handles both speech-to-text and text-to-speech in one API, which simplifies our stack. When Sarah is panicking, the quality of that voice matters.
 
 **Devpost submission (Dev D drafts, all review):**
 - [ ] Write project description
@@ -413,7 +479,7 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 - [ ] Prepare 3-minute live pitch:
   - **0:00–0:30** — Problem: *"Every second matters in an emergency. Your phone knows nothing about you. The paramedics who show up know nothing about your medical history. FirstAid Bridge fixes both."*
   - **0:30–1:30** — Live demo: journal entry → Journal Agent pattern alert notification → button press → Emergency screen + TTS → EMS brief email arrives in real time
-  - **1:30–2:00** — Architecture: *"Powered by Backboard — the AI memory platform leading both industry memory benchmarks. Our four agents share memory natively, so nothing is lost between daily monitoring and the moment of emergency."*
+  - **1:30–2:00** — Architecture: *"Powered by two best-in-class services: Backboard for AI memory — leading both industry memory benchmarks — and Gradium for voice, built by former DeepMind and Meta researchers. Our four agents share memory natively. The emergency voice guidance sounds human because it is human-grade audio AI."*
   - **2:00–2:30** — Prize alignment: *"We're targeting Sun Life's agentic health track — three autonomous agents, zero human prompting. And the hardware track — a physical ESP32 button that works even if Sarah can't see her screen."*
   - **2:30–3:00** — What's next: *"Real 911 dispatch API integration. Dental history support for the Sun Life dental coverage angle. A wearable integration that feeds continuous heart rate data into the same Backboard thread."*
 
@@ -434,7 +500,7 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 | Hardware button (ESP32 BLE) | P1 — high value | Dev C | — |
 | Fall detection (gyroscope) | P1 — high value | Dev C | — |
 | SMS to emergency contacts | P1 — high value | Dev D | — |
-| Audio journaling (Whisper → Backboard) | P2 — nice to have | Dev A + B | — |
+| Audio journaling (Gradium STT → live captions → Backboard) | P2 — nice to have | Dev A + B | — |
 | Profile Agent (nightly update) | P2 — nice to have | Dev B | — |
 | Android Health Connect wearable data | P2 — nice to have | Dev C | — |
 | Feedback loop on notifications | P3 — stretch | Dev A + B | — |
@@ -450,7 +516,8 @@ def query_thread(thread_id: str, prompt: str, system_prompt: str = "") -> str:
 | Buildozer / Kivy Android build fails | Medium | Test APK build at Hour 6, not Hour 22. Keep a Kivy desktop build as demo fallback. |
 | ESP32 BLE won't pair with Android | Medium | Software button fallback from hour 1. Hardware is a bonus prize, not the core demo. |
 | Backboard rate limits hit during demo | Low | Pre-generate and cache the EMS brief for the demo patient after seeding. Demo runs from cache, not live generation. |
-| Whisper too slow on-device | Medium | Offload to FastAPI backend. Add `POST /transcribe` endpoint on Railway — file upload → Whisper → transcript string returned. |
+| Gradium WebSocket drops during demo | Low | Test the STT and TTS connections on the venue WiFi during setup. Pre-record a 30-second audio clip of the emergency guidance as a fallback — if Gradium TTS fails live, play the pre-recorded clip instead. |
+| Gradium VAD cuts off mid-sentence | Low | Tune `delay_in_frames` upward (try 16 or 20 instead of 10) if speech is getting truncated early. Test with realistic journaling speech patterns, not just single words. |
 | Twilio/SendGrid delivery delay during demo | Low | Pre-send a test brief during setup so the email is already in inbox. During live demo, the "arriving email" moment can be staged from a pre-sent draft. |
 | Fall detection false positives | Medium | 3-second cancellation window. Tune thresholds by actually dropping the phone onto a surface during hour 8–10. |
 | Backboard thread_id lost if SQLite corrupted | Low | Write thread_id to both SQLite and a local flat file as backup. |
@@ -467,8 +534,21 @@ def write_journal_entry(thread_id: str, text: str, timestamp: str) -> None:
     """Write a journal entry to the Backboard thread. Backboard auto-embeds it."""
     ...
 
-def transcribe_and_write(thread_id: str, audio_filepath: str) -> str:
-    """Whisper transcribes audio, writes transcript to thread. Returns transcript."""
+async def stream_audio_journal(thread_id: str, audio_stream, on_partial=None) -> str:
+    """
+    Streams live PCM audio to Gradium STT WebSocket.
+    Calls on_partial(text) with interim results for live on-screen captions.
+    On VAD end-of-turn, writes completed transcript to Backboard thread.
+    Returns the final transcript string.
+    """
+    ...
+
+async def speak_emergency_guidance(text: str) -> None:
+    """
+    Streams text to Gradium TTS WebSocket, plays back expressive PCM audio.
+    Called by Emergency Agent to speak first-aid instructions aloud.
+    Voice ID read from env: GRADIUM_VOICE_ID.
+    """
     ...
 
 def write_profile(thread_id: str, profile_dict: dict) -> None:
@@ -523,7 +603,7 @@ def notify_emergency_contacts(contacts: list, patient_name: str,
 
 2. **(0:20–0:50)** Show a push notification landing: *"You've mentioned chest tightness 4 times this week — consider discussing with your doctor."* *"Our Journal Agent scans her Backboard memory every 6 hours. No human reviewed this. An AI did, overnight, by reading two weeks of her own words."*
 
-3. **(0:50–1:30)** Press the hardware button. Emergency screen appears instantly. TTS plays: *"Help is on the way. Sit down, stay calm. If you have chest pain, do not eat or drink anything."* *"The physical button works even if Sarah can't look at her phone."*
+3. **(0:50–1:30)** Press the hardware button. Emergency screen appears instantly. A calm, human-sounding voice plays through the speaker: *"Help is on the way. Sit down, stay calm. If you have chest pain, do not eat or drink anything."* *"That's not a robotic text-to-speech voice — that's Gradium, a real-time voice AI built by former DeepMind and Meta researchers. The physical button works even if Sarah can't look at her phone."*
 
 4. **(1:30–2:10)** Show the email arriving: structured EMS brief with Sarah's medications, allergies, and the AI-written attending note: *"Patient has documented recurring chest tightness and shortness of breath post-exertion over 14 days. Possible cardiorespiratory concern — assess cardiac function on arrival."* *"Paramedics see this the moment they walk through the door. No family member needs to remember her medications under pressure."*
 
@@ -533,4 +613,4 @@ def notify_emergency_contacts(contacts: list, patient_name: str,
 
 ---
 
-*Last updated: GenAI Genesis 2026 hackathon prep · Backboard Edition*
+*Last updated: GenAI Genesis 2026 hackathon prep · Backboard + Gradium Edition*
